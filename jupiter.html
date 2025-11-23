@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Solar AR: Jupiter Experience</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.3/aframe/build/aframe-ar.js"></script>
+
+<style>
+body { margin:0; font-family:'Poppins',sans-serif; background:radial-gradient(circle at top,#001020,#000000 80%); color:#fff; overflow:hidden; }
+#starsCanvas{ position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; }
+h1{ text-align:center; margin-top:30px; color:#ffa500; text-shadow:0 0 15px rgba(255,165,0,0.6); font-size:2rem; position:relative; z-index:1; }
+#infoSection{ text-align:center; margin:50px auto; width:80%; max-width:600px; background:rgba(0,0,0,0.75); padding:25px 35px; border-radius:20px; box-shadow:0 0 30px rgba(255,165,0,0.5); border:1px solid rgba(255,165,0,0.3); backdrop-filter:blur(8px); position:relative; z-index:1; }
+#infoSection p{ margin:10px 0; font-size:1.1rem; line-height:1.6; }
+.btn{ display:inline-block; background:#ffa500; border:none; color:#fff; font-weight:bold; padding:12px 28px; font-size:1rem; border-radius:10px; cursor:pointer; box-shadow:0 0 25px rgba(255,165,0,0.7); margin:10px; transition:0.3s ease; }
+.btn:hover{ background:#ffb733; }
+
+#arContainer { position: relative; width:100%; height:100vh; z-index:1; }
+#infoBox{
+    position: fixed;
+    top: 50%;
+    right: 15px;
+    transform: translateY(-50%) translateX(30px);
+    background: rgba(0, 0, 0, 0.85);
+    color: #fff;
+    padding: 22px 28px;
+    border-radius: 15px;
+    font-size: 1rem;
+    width: 260px;
+    opacity: 0;
+    pointer-events: none;
+    border: 2px solid #ffa500;
+    box-shadow: 0 0 10px #ffa500, 0 0 25px #ffa500, inset 0 0 15px rgba(255,165,0,0.12);
+    transition: opacity 0.45s ease, transform 0.45s ease;
+    z-index: 9999;
+}
+#infoBox.show { opacity: 1; transform: translateY(-50%) translateX(0); pointer-events: auto; }
+#infoBox h3{ margin-top:0; color:#ffa500; text-shadow: 0 0 10px rgba(255,165,0,0.6); }
+#infoBox p{ margin:6px 0; }
+#toggleBoxLang{ margin-top:10px; display:block; width:100%; padding:6px 10px; border:none; border-radius:8px; background:#ffa500; font-weight:bold; cursor:pointer; }
+
+#arMusicBtn{
+    position: absolute;
+    left: 15px;
+    bottom: 25px;
+    padding: 14px 22px;
+    background: #ffa500;
+    color: white;
+    font-weight: bold;
+    border-radius: 12px;
+    cursor: pointer;
+    z-index: 999;
+    display: none;
+    box-shadow: 0 0 15px #ffa500;
+    border: none;
+    transition: 0.3s ease;
+}
+#arMusicBtn:hover{ background:#ffb733; box-shadow: 0 0 25px #ffa500; }
+
+#loadingOverlay{ display:none; position:fixed; inset:0; background:rgba(0,16,26,0.95); color:#ffa500; font-size:1.2rem; text-align:center; padding-top:40vh; z-index:9999; }
+a-scene { width:100vw !important; height:100vh !important; position:absolute !important; top:0; left:0; z-index:1; }
+</style>
+</head>
+<body>
+
+<canvas id="starsCanvas"></canvas>
+
+<h1>🟠 Welcome to Solar AR: Jupiter Experience</h1>
+
+<div id="infoSection">
+  <p id="planetText"><strong>Planet:</strong> Jupiter</p>
+  <p id="distanceText"><strong>Distance from Sun:</strong> 778.5 million km</p>
+  <p id="rotationText"><strong>Rotation Period:</strong> 9.9 hours</p>
+  <p id="descriptionText"><strong>Description:</strong> Jupiter is the fifth planet from the Sun, the largest in the Solar System, and known for its Great Red Spot.</p>
+  <button class="btn" id="toggleLangBtn">Switch to Malay</button>
+  <button class="btn" id="startScanBtn">Start AR Scan 🚀</button>
+  <button class="btn" onclick="window.location.href='index.html'">Back to Homepage</button>
+</div>
+
+<div id="arContainer"></div>
+
+<div id="infoBox" aria-hidden="true">
+  <h3 id="boxTitle">🟠 Jupiter</h3>
+  <p id="boxDistance"><strong>Distance from Sun:</strong> 778.5 million km</p>
+  <p id="boxRotation"><strong>Rotation Period:</strong> 9.9 hours</p>
+  <p id="boxDiameter"><strong>Diameter:</strong> 139,820 km</p>
+  <p id="boxFun"><strong>Fun Fact:</strong> Jupiter has a giant storm called the Great Red Spot, larger than Earth.</p>
+  <button id="toggleBoxLang">Switch to Malay</button>
+</div>
+
+<button id="arMusicBtn">Play Music 🎵</button>
+<div id="loadingOverlay">🎥 Initializing Camera... Please allow access.</div>
+
+<script>
+// ⭐ Star background
+const canvas = document.getElementById('starsCanvas');
+const ctx = canvas.getContext('2d');
+let stars = [];
+const numStars = 150;
+function resizeCanvas(){ canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resizeCanvas); resizeCanvas();
+function initStars(){ stars=[]; for(let i=0;i<numStars;i++){ stars.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,radius:Math.random()*1.5,alpha:Math.random(),delta:Math.random()*0.02}); } }
+function animateStars(){ ctx.clearRect(0,0,canvas.width,canvas.height); for(const s of stars){ s.alpha+=s.delta; if(s.alpha<=0||s.alpha>=1)s.delta*=-1; ctx.beginPath(); ctx.arc(s.x,s.y,s.radius,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,'+s.alpha+')'; ctx.fill(); } requestAnimationFrame(animateStars); }
+initStars(); animateStars();
+
+// Language toggle for info section
+const planetText=document.getElementById('planetText');
+const distanceText=document.getElementById('distanceText');
+const rotationText=document.getElementById('rotationText');
+const descriptionText=document.getElementById('descriptionText');
+const toggleBtn=document.getElementById('toggleLangBtn');
+let isEnglish=true;
+toggleBtn.addEventListener('click',()=>{
+  if(isEnglish){
+    planetText.innerHTML="<strong>Planet:</strong> Musytari";
+    distanceText.innerHTML="<strong>Jarak dari Matahari:</strong> 778.5 juta km";
+    rotationText.innerHTML="<strong>Tempoh Putaran:</strong> 9.9 jam";
+    descriptionText.innerHTML="<strong>Deskripsi:</strong> Musytari ialah planet kelima dari Matahari, terbesar dalam Sistem Suria dan terkenal dengan Great Red Spot.";
+    toggleBtn.innerText="Switch to English";
+    isEnglish=false;
+  } else{
+    planetText.innerHTML="<strong>Planet:</strong> Jupiter";
+    distanceText.innerHTML="<strong>Distance from Sun:</strong> 778.5 million km";
+    rotationText.innerHTML="<strong>Rotation Period:</strong> 9.9 hours";
+    descriptionText.innerHTML="<strong>Description:</strong> Jupiter is the fifth planet from the Sun, the largest in the Solar System, and known for its Great Red Spot.";
+    toggleBtn.innerText="Switch to Malay";
+    isEnglish=true;
+  }
+});
+
+// Smooth marker component
+AFRAME.registerComponent('smooth-marker',{
+  tick: function () {
+    const marker = this.el;
+    if(marker.object3D.visible){
+      const targetPos = marker.object3D.position.clone();
+      const targetRot = marker.object3D.rotation;
+      this.el.object3D.position.lerp(targetPos,0.3);
+      this.el.object3D.rotation.x += (targetRot.x - this.el.object3D.rotation.x) * 0.3;
+      this.el.object3D.rotation.y += (targetRot.y - this.el.object3D.rotation.y) * 0.3;
+      this.el.object3D.rotation.z += (targetRot.z - this.el.object3D.rotation.z) * 0.3;
+    }
+  }
+});
+
+const startBtn=document.getElementById('startScanBtn');
+const infoSection=document.getElementById('infoSection');
+const arContainer=document.getElementById('arContainer');
+const loadingOverlay=document.getElementById('loadingOverlay');
+const infoBox=document.getElementById('infoBox');
+const musicBtn=document.getElementById("arMusicBtn");
+let marker, whoosh;
+
+startBtn.addEventListener('click',()=>{
+  infoSection.style.display='none';
+  document.querySelector('h1').innerText="📸 Point your camera at the Jupiter marker!";
+  loadingOverlay.style.display='block';
+
+  arContainer.innerHTML = `
+    <a-scene embedded vr-mode-ui="enabled: false" renderer="logarithmicDepthBuffer: true;"
+      arjs="sourceType: webcam; detectionMode: mono; debugUIEnabled: false;">
+      <a-assets>
+        <a-asset-item id="jupiterModel" src="/assets/model/jupiternewer.glb"></a-asset-item>
+        <audio id="whooshSound" src="/assets/sounds/jupitersound.mp3" preload="auto"></audio>
+      </a-assets>
+
+      <a-marker id="myMarker" type="pattern" url="/assets/markers/J.patt" smooth-marker>
+        <a-entity light="type: ambient; color: #ffffff; intensity: 1.2"></a-entity>
+        <a-entity light="type: directional; color: #ffffff; intensity: 0.8" position="1 1 1"></a-entity>
+        <a-entity id="jupiter" gltf-model="#jupiterModel" scale="0.7 0.7 0.7" position="0 0 0"
+          rotation="0 0 0" animation="property: rotation; to: 0 360 0; loop: true; dur: 10000"></a-entity>
+      </a-marker>
+
+      <a-entity camera="fov:75" position="0 0 0"></a-entity>
+    </a-scene>
+  `;
+
+  const sceneEl = arContainer.querySelector('a-scene');
+  sceneEl.addEventListener('renderstart', () => {
+    loadingOverlay.style.display='none';
+    arContainer.style.display='block';
+    marker = sceneEl.querySelector('#myMarker');
+    whoosh = document.getElementById('whooshSound');
+
+    let isPlaying = false;
+    musicBtn.style.display = "block";
+    musicBtn.addEventListener("click",()=>{
+      if(!whoosh) return;
+      if(!isPlaying){ whoosh.currentTime=0; whoosh.play(); isPlaying=true; musicBtn.innerText="Pause Music ⏸️"; }
+      else{ whoosh.pause(); whoosh.currentTime=0; isPlaying=false; musicBtn.innerText="Play Music 🎵"; }
+    });
+
+    if(marker){
+      marker.addEventListener('markerFound',()=>{ infoBox.classList.add('show'); });
+      marker.addEventListener('markerLost',()=>{ infoBox.classList.remove('show'); if(whoosh){ whoosh.pause(); whoosh.currentTime=0; } });
+    }
+
+    const toggleBoxLangBtn = document.getElementById('toggleBoxLang');
+    let boxEnglish = true;
+    toggleBoxLangBtn.addEventListener('click', ()=>{
+      const boxTitle=document.getElementById('boxTitle');
+      const boxDistance=document.getElementById('boxDistance');
+      const boxRotation=document.getElementById('boxRotation');
+      const boxDiameter=document.getElementById('boxDiameter');
+      const boxFun=document.getElementById('boxFun');
+      if(boxEnglish){
+        boxTitle.textContent='🟠 Musytari';
+        boxDistance.innerHTML='<strong>Jarak dari Matahari:</strong> 778.5 juta km';
+        boxRotation.innerHTML='<strong>Tempoh Putaran:</strong> 9.9 jam';
+        boxDiameter.innerHTML='<strong>Diameter:</strong> 139,820 km';
+        boxFun.innerHTML='<strong>Fakta Menarik:</strong> Musytari mempunyai ribut gergasi dipanggil Great Red Spot, lebih besar daripada Bumi.';
+        toggleBoxLangBtn.textContent='Switch to English';
+        boxEnglish=false;
+      } else{
+        boxTitle.textContent='🟠 Jupiter';
+        boxDistance.innerHTML='<strong>Distance from Sun:</strong> 778.5 million km';
+        boxRotation.innerHTML='<strong>Rotation Period:</strong> 9.9 hours';
+        boxDiameter.innerHTML='<strong>Diameter:</strong> 139,820 km';
+        boxFun.innerHTML='<strong>Fun Fact:</strong> Jupiter has a giant storm called the Great Red Spot, larger than Earth.';
+        toggleBoxLangBtn.textContent='Switch to Malay';
+        boxEnglish=true;
+      }
+    });
+
+  });
+
+  setTimeout(()=>{
+    if(loadingOverlay.style.display==='block'){
+      loadingOverlay.style.display='none';
+      arContainer.style.display='block';
+      console.warn('Scene load timed out');
+    }
+  },7000);
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Solar AR: Venus Experience</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.3/aframe/build/aframe-ar.js"></script>
+
+<style>
+body { margin:0; font-family:'Poppins',sans-serif; background:radial-gradient(circle at top,#1a0b06,#000000 80%); color:#fff; overflow:hidden; }
+#starsCanvas{ position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; }
+h1{ text-align:center; margin-top:30px; color:#ffb86b; text-shadow:0 0 15px rgba(255,184,107,0.35); font-size:2rem; position:relative; z-index:1; }
+#infoSection{ text-align:center; margin:50px auto; width:80%; max-width:600px; background:rgba(0,0,0,0.75); padding:25px 35px; border-radius:20px; box-shadow:0 0 30px rgba(255,184,107,0.15); border:1px solid rgba(255,184,107,0.12); backdrop-filter:blur(8px); position:relative; z-index:1; }
+#infoSection p{ margin:10px 0; font-size:1.1rem; line-height:1.6; }
+.btn{ display:inline-block; background:#ffb86b; border:none; color:#2a1408; font-weight:bold; padding:12px 28px; font-size:1rem; border-radius:10px; cursor:pointer; box-shadow:0 0 25px rgba(255,184,107,0.35); margin:10px; transition:0.3s ease; }
+.btn:hover{ background:#ffd7a8; }
+
+#arContainer { position: relative; width:100%; height:100vh; z-index:1; }
+#infoBox{
+    position: fixed;
+    top: 50%;
+    right: 15px;
+    transform: translateY(-50%) translateX(30px);
+    background: rgba(0, 0, 0, 0.85);
+    color: #fff;
+    padding: 22px 28px;
+    border-radius: 15px;
+    font-size: 1rem;
+    width: 280px;
+    opacity: 0;
+    pointer-events: none;
+    border: 2px solid #ffb86b;
+    box-shadow: 0 0 10px #ffb86b, 0 0 25px #ffb86b, inset 0 0 15px rgba(255,184,107,0.06);
+    transition: opacity 0.45s ease, transform 0.45s ease;
+    z-index: 9999;
+}
+#infoBox.show { opacity: 1; transform: translateY(-50%) translateX(0); pointer-events: auto; }
+#infoBox h3{ margin-top:0; color:#ffb86b; text-shadow: 0 0 10px rgba(255,184,107,0.35); }
+#infoBox p{ margin:6px 0; }
+#toggleBoxLang{ margin-top:10px; display:block; width:100%; padding:6px 10px; border:none; border-radius:8px; background:#ffb86b; font-weight:bold; cursor:pointer; }
+
+#arMusicBtn{
+    position: absolute;
+    left: 15px;
+    bottom: 25px;
+    padding: 14px 22px;
+    background: #ffb86b;
+    color: #2a1408;
+    font-weight: bold;
+    border-radius: 12px;
+    cursor: pointer;
+    z-index: 999;
+    display: none;
+    box-shadow: 0 0 15px #ffb86b;
+    border: none;
+    transition: 0.3s ease;
+}
+#arMusicBtn:hover{ background:#ffd7a8; box-shadow: 0 0 25px #ffb86b; }
+
+#loadingOverlay{ display:none; position:fixed; inset:0; background:rgba(0,16,26,0.95); color:#ffb86b; font-size:1.2rem; text-align:center; padding-top:40vh; z-index:9999; }
+a-scene { width:100vw !important; height:100vh !important; position:absolute !important; top:0; left:0; z-index:1; }
+</style>
+</head>
+<body>
+
+<canvas id="starsCanvas"></canvas>
+
+<h1>🟠 Welcome to Solar AR: Venus Experience</h1>
+
+<div id="infoSection">
+  <p id="planetText"><strong>Planet:</strong> Venus</p>
+  <p id="distanceText"><strong>Distance from Sun:</strong> 108.2 million km</p>
+  <p id="rotationText"><strong>Rotation Period:</strong> ~243 days (retrograde)</p>
+  <p id="descriptionText"><strong>Description:</strong> Venus is the second planet from the Sun, similar in size to Earth but with a thick, scorching atmosphere and bright yellowish appearance.</p>
+  <button class="btn" id="toggleLangBtn">Switch to Malay</button>
+  <button class="btn" id="startScanBtn">Start AR Scan 🚀</button>
+  <button class="btn" onclick="window.location.href='index.html'">Back to Homepage</button>
+</div>
+
+<div id="arContainer"></div>
+
+<div id="infoBox" aria-hidden="true">
+  <h3 id="boxTitle">🟠 Venus</h3>
+  <p id="boxDistance"><strong>Distance from Sun:</strong> 108.2 million km</p>
+  <p id="boxRotation"><strong>Rotation Period:</strong> ~243 days (retrograde)</p>
+  <p id="boxDiameter"><strong>Diameter:</strong> 12,104 km</p>
+  <p id="boxFun"><strong>Fun Fact:</strong> Venus is the hottest planet in the Solar System due to a runaway greenhouse effect, with surface temperatures over 460°C.</p>
+  <button id="toggleBoxLang">Switch to Malay</button>
+</div>
+
+<button id="arMusicBtn">Play Music 🎵</button>
+<div id="loadingOverlay">🎥 Initializing Camera... Please allow access.</div>
+
+<script>
+// ⭐ Star background
+const canvas = document.getElementById('starsCanvas');
+const ctx = canvas.getContext('2d');
+let stars = [];
+const numStars = 150;
+function resizeCanvas(){ canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resizeCanvas); resizeCanvas();
+function initStars(){ stars=[]; for(let i=0;i<numStars;i++){ stars.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,radius:Math.random()*1.5,alpha:Math.random(),delta:Math.random()*0.02}); } }
+function animateStars(){ ctx.clearRect(0,0,canvas.width,canvas.height); for(const s of stars){ s.alpha+=s.delta; if(s.alpha<=0||s.alpha>=1)s.delta*=-1; ctx.beginPath(); ctx.arc(s.x,s.y,s.radius,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,'+s.alpha+')'; ctx.fill(); } requestAnimationFrame(animateStars); }
+initStars(); animateStars();
+
+// Language toggle for info section
+const planetText=document.getElementById('planetText');
+const distanceText=document.getElementById('distanceText');
+const rotationText=document.getElementById('rotationText');
+const descriptionText=document.getElementById('descriptionText');
+const toggleBtn=document.getElementById('toggleLangBtn');
+let isEnglish=true;
+toggleBtn.addEventListener('click',()=>{
+  if(isEnglish){
+    planetText.innerHTML="<strong>Planet:</strong> Zuhrah";
+    distanceText.innerHTML="<strong>Jarak dari Matahari:</strong> 108.2 juta km";
+    rotationText.innerHTML="<strong>Tempoh Putaran:</strong> ~243 hari (retrograde)";
+    descriptionText.innerHTML="<strong>Deskripsi:</strong> Zuhrah ialah planet kedua dari Matahari, serupa saiz dengan Bumi tetapi mempunyai atmosfera tebal dan sangat panas serta kelihatan kuning terang.";
+    toggleBtn.innerText="Switch to English";
+    isEnglish=false;
+  } else{
+    planetText.innerHTML="<strong>Planet:</strong> Venus";
+    distanceText.innerHTML="<strong>Distance from Sun:</strong> 108.2 million km";
+    rotationText.innerHTML="<strong>Rotation Period:</strong> ~243 days (retrograde)";
+    descriptionText.innerHTML="<strong>Description:</strong> Venus is the second planet from the Sun, similar in size to Earth but with a thick, scorching atmosphere and bright yellowish appearance.";
+    toggleBtn.innerText="Switch to Malay";
+    isEnglish=true;
+  }
+});
+
+// Smooth marker component
+AFRAME.registerComponent('smooth-marker',{
+  tick: function () {
+    const marker = this.el;
+    if(marker.object3D.visible){
+      const targetPos = marker.object3D.position.clone();
+      const targetRot = marker.object3D.rotation;
+      this.el.object3D.position.lerp(targetPos,0.3);
+      this.el.object3D.rotation.x += (targetRot.x - this.el.object3D.rotation.x) * 0.3;
+      this.el.object3D.rotation.y += (targetRot.y - this.el.object3D.rotation.y) * 0.3;
+      this.el.object3D.rotation.z += (targetRot.z - this.el.object3D.rotation.z) * 0.3;
+    }
+  }
+});
+
+const startBtn=document.getElementById('startScanBtn');
+const infoSection=document.getElementById('infoSection');
+const arContainer=document.getElementById('arContainer');
+const loadingOverlay=document.getElementById('loadingOverlay');
+const infoBox=document.getElementById('infoBox');
+const musicBtn=document.getElementById("arMusicBtn");
+let marker, whoosh;
+
+startBtn.addEventListener('click',()=>{
+  infoSection.style.display='none';
+  document.querySelector('h1').innerText="📸 Point your camera at the Venus marker!";
+  loadingOverlay.style.display='block';
+
+  arContainer.innerHTML = `
+    <a-scene embedded vr-mode-ui="enabled: false" renderer="logarithmicDepthBuffer: true;"
+      arjs="sourceType: webcam; detectionMode: mono; debugUIEnabled: false;">
+      <a-assets>
+        <a-asset-item id="venusModel" src="/assets/model/venusnewer.glb"></a-asset-item>
+        <audio id="whooshSound" src="/assets/sounds/venussound.mp3" preload="auto"></audio>
+      </a-assets>
+
+      <a-marker id="myMarker" type="pattern" url="/assets/markers/V.patt" smooth-marker>
+        <a-entity light="type: ambient; color: #ffffff; intensity: 1.0"></a-entity>
+        <a-entity light="type: directional; color: #ffffff; intensity: 0.8" position="1 1 1"></a-entity>
+        <a-entity id="venus" gltf-model="#venusModel" scale="0.95 0.95 0.95" position="0 0 0"
+          rotation="0 0 0" animation="property: rotation; to: 0 360 0; loop: true; dur: 9000"></a-entity>
+      </a-marker>
+
+      <a-entity camera="fov:75" position="0 0 0"></a-entity>
+    </a-scene>
+  `;
+
+  const sceneEl = arContainer.querySelector('a-scene');
+  sceneEl.addEventListener('renderstart', () => {
+    loadingOverlay.style.display='none';
+    arContainer.style.display='block';
+    marker = sceneEl.querySelector('#myMarker');
+    whoosh = document.getElementById('whooshSound');
+
+    let isPlaying = false;
+    musicBtn.style.display = "block";
+    musicBtn.addEventListener("click",()=>{
+      if(!whoosh) return;
+      if(!isPlaying){ whoosh.currentTime=0; whoosh.play(); isPlaying=true; musicBtn.innerText="Pause Music ⏸️"; }
+      else{ whoosh.pause(); whoosh.currentTime=0; isPlaying=false; musicBtn.innerText="Play Music 🎵"; }
+    });
+
+    if(marker){
+      marker.addEventListener('markerFound',()=>{ infoBox.classList.add('show'); });
+      marker.addEventListener('markerLost',()=>{ infoBox.classList.remove('show'); if(whoosh){ whoosh.pause(); whoosh.currentTime=0; } });
+    }
+
+    const toggleBoxLangBtn = document.getElementById('toggleBoxLang');
+    let boxEnglish = true;
+    toggleBoxLangBtn.addEventListener('click', ()=>{
+      const boxTitle=document.getElementById('boxTitle');
+      const boxDistance=document.getElementById('boxDistance');
+      const boxRotation=document.getElementById('boxRotation');
+      const boxDiameter=document.getElementById('boxDiameter');
+      const boxFun=document.getElementById('boxFun');
+      if(boxEnglish){
+        boxTitle.textContent='🟠 Zuhrah';
+        boxDistance.innerHTML='<strong>Jarak dari Matahari:</strong> 108.2 juta km';
+        boxRotation.innerHTML='<strong>Tempoh Putaran:</strong> ~243 hari (retrograde)';
+        boxDiameter.innerHTML='<strong>Diameter:</strong> 12,104 km';
+        boxFun.innerHTML='<strong>Fakta Menarik:</strong> Zuhrah ialah planet paling panas disebabkan kesan rumah hijau yang tidak terkawal, dengan suhu permukaan melebihi 460°C.';
+        toggleBoxLangBtn.textContent='Switch to English';
+        boxEnglish=false;
+      } else{
+        boxTitle.textContent='🟠 Venus';
+        boxDistance.innerHTML='<strong>Distance from Sun:</strong> 108.2 million km';
+        boxRotation.innerHTML='<strong>Rotation Period:</strong> ~243 days (retrograde)';
+        boxDiameter.innerHTML='<strong>Diameter:</strong> 12,104 km';
+        boxFun.innerHTML='<strong>Fun Fact:</strong> Venus is the hottest planet in the Solar System due to a runaway greenhouse effect, with surface temperatures over 460°C.';
+        toggleBoxLangBtn.textContent='Switch to Malay';
+        boxEnglish=true;
+      }
+    });
+
+  });
+
+  setTimeout(()=>{
+    if(loadingOverlay.style.display==='block'){
+      loadingOverlay.style.display='none';
+      arContainer.style.display='block';
+      console.warn('Scene load timed out');
+    }
+  },7000);
+});
+</script>
+
+</body>
+</html>
